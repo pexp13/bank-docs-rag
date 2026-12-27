@@ -1,0 +1,55 @@
+{
+  "sources_total": 49,
+  "sources_by_kind": {
+    "pdf": 23,
+    "html": 26
+  },
+  "sources_by_category": {
+    "условия": 6,
+    "тарифы": 4,
+    "переводы": 1,
+    "кэшбэк": 2,
+    "накопительные счета": 6,
+    "кредиты": 3,
+    "сервисы": 1,
+    "база знаний": 23,
+    "FAQ": 1,
+    "FAQ ЦБ": 2
+  },
+  "docs_extracted": 49,
+  "pdf_pages": 228,
+  "html_pages": 26,
+  "chars_total": 1449627,
+  "tables_total": 33,
+  "pdf_with_tables": 8,
+  "chunks_structural": {
+    "count": 2506,
+    "median_chars": 347,
+    "min_chars": 30,
+    "max_chars": 2334,
+    "docs_covered": 49
+  },
+  "chunks_fixed": {
+    "count": 1110,
+    "median_chars": 1673,
+    "min_chars": 367,
+    "max_chars": 2187,
+    "docs_covered": 49,
+    "median_tokens": 400,
+    "min_tokens": 84,
+    "max_tokens": 400,
+    "overlap_tokens": 80,
+    "target_tokens": 400
+  },
+  "questions": {
+    "answerable": 136,
+    "unanswerable": 25,
+    "answerable_dev": 97,
+    "answerable_test": 39,
+    "unanswerable_dev": 20,
+    "unanswerable_test": 5,
+    "unique_units": 94,
+    "docs_with_questions": 34,
+    "quote_chars_median": 80
+  }
+}
