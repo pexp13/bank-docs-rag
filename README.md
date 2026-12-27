@@ -130,7 +130,7 @@ python -X utf8 scripts/build_chunks.py
 python -X utf8 scripts/validate_questions.py
 python -X utf8 scripts/make_review.py
 python -X utf8 scripts/corpus_stats.py
-python -X utf8 scripts/evaluate_search.py --split test --chunkers structural,fixed --methods bm25,embed,hybrid,hybrid_rerank --rrf-k 10 --cand-n 15 --out reports/search_test.json
+python -X utf8 scripts/evaluate_search.py --split test --chunkers structural,fixed --methods bm25,embed,hybrid,hybrid_rerank --rrf-k 10 --cand-n 15 --out reports/search_test.json --details reports/private/search_details_test.json
 python -X utf8 scripts/make_tables.py reports/search_test.json reports/search_tables.md
 python -X utf8 -m pytest
 ```

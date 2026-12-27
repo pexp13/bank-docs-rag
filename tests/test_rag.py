@@ -36,8 +36,7 @@ def test_rrf_orders_common_hits():
     r1 = [(1, 10.0), (2, 5.0), (3, 1.0)]
     r2 = [(2, 9.0), (1, 8.0), (4, 1.0)]
     out = [i for i, _ in rrf_fuse([r1, r2], k=60)]
-    assert set(out[:2]) == {1, 2}
-    assert out[-1] == 4 or out[-1] == 3
+    assert out == [1, 2, 3, 4]
 
 
 @pytest.mark.skipif(not (ROOT / "questions/questions.jsonl").exists(), reason="нет вопросов")
