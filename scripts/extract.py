@@ -26,49 +26,107 @@ def clean(s):
     return " ".join(s.split())
 
 
-def render_table(rows):
-    """Возвращает markdown-таблицу и список строк с заголовками столбцов."""
-    rows = [[clean(c) for c in row] for row in rows]
-    rows = [r for r in rows if any(r)]
+def cell_text(page, cell):
+    try:
+        return clean(page.crop(cell).extract_text() or "")
+    except Exception:
+        return ""
+
+
+def render_table(page, table):
+    """Возвращает markdown-таблицу и строки «заголовок: значение».
+
+    pdfplumber отдает объединенные ячейки как None, поэтому границы листовых
+    столбцов берем по самой подробной строке, а шапку собираем по строкам выше
+    первого пронумерованного пункта. Значение из широкой ячейки достается всем
+    столбцам, которые она накрывает.
+    """
+    rows = table.rows
     if not rows:
         return "", []
-    width = max(len(r) for r in rows)
-    rows = [r + [""] * (width - len(r)) for r in rows]
-    # одноколоночные рамки pdfplumber вокруг абзацев таблицами не считаем
-    active = sum(1 for i in range(width) if any(r[i] for r in rows))
-    cells = sum(1 for r in rows for c in r if c)
-    if width < 2 or active < 2 or cells < 4:
+    texts = [[None if c is None else cell_text(page, c) for c in r.cells] for r in rows]
+    best = max(range(len(rows)), key=lambda i: sum(1 for t in texts[i] if t))
+    leaf = [(c[0], c[2]) for c in rows[best].cells if c is not None]
+    width = len(leaf)
+    if width < 2:
         return "", []
-    # заголовок: первая непустая строка; если в ней мало заполненных ячеек,
-    # берем первые две строки (бывает двухэтажная шапка)
-    header = rows[0]
-    filled = sum(1 for c in header if c)
-    start = 1
-    if filled < width / 2 and len(rows) > 1:
-        second = rows[1]
-        header = [f"{a} / {b}".strip(" /") if a and b and a != b else (a or b)
-                  for a, b in zip(header, second)]
-        start = 2
-    names = []
-    seen = {}
-    for i, h in enumerate(header):
-        name = h or f"столбец {i + 1}"
-        seen[name] = seen.get(name, 0) + 1
-        if seen[name] > 1:
-            name = f"{name} ({seen[name]})"
-        names.append(name)
-    md = ["| " + " | ".join(h.replace("|", "/") for h in header) + " |",
-          "|" + "---|" * width]
+
+    first_data = None
+    for i, r in enumerate(rows):
+        first = texts[i][0] or ""
+        vals = [t for t in texts[i][1:] if t]
+        if vals and re.match(r"^\s*(?:\d+[\.\)]|[\u2022\-]|[a-zа-я][\.\)])", first):
+            first_data = i
+            break
+    if first_data is None:
+        header_idx = [0] if len(rows) > 1 and any(texts[0][1:]) else []
+        data_start = 1 if header_idx else 0
+    else:
+        data_start = first_data
+        top = rows[first_data].bbox[1]
+        header_idx = [i for i in range(first_data)
+                      if rows[i].bbox[1] < top - 0.5 and any(texts[i])]
+
+    def cover(cell):
+        return [k for k, (x0, x1) in enumerate(leaf)
+                if cell[0] < x1 - 1 and cell[2] > x0 + 1]
+
+    if not header_idx:
+        labels = ["Условие", "Тариф"] + [f"столбец {k + 1}" for k in range(2, width)]
+    else:
+        labels = []
+        for k, (x0, x1) in enumerate(leaf):
+            parts = []
+            for i in header_idx:
+                for c, t in zip(rows[i].cells, texts[i]):
+                    if c is None or not t:
+                        continue
+                    if c[0] < x1 - 1 and c[2] > x0 + 1 and t not in parts:
+                        parts.append(t)
+            labels.append(" / ".join(parts) or ("Условие" if k == 0 else f"столбец {k + 1}"))
+        # две колонки с одинаковой шапкой различаем по строке «Тип ...»
+        if len(set(labels)) < len(labels):
+            for i in range(data_start, len(rows)):
+                first = texts[i][0] or ""
+                if re.match(r"^\s*\d+[\.\)]", first) and re.search(r"тип|название", first, re.I):
+                    for k in range(1, width):
+                        val = texts[i][k] if k < len(texts[i]) else None
+                        if val and val not in labels[k]:
+                            labels[k] = f"{labels[k]} / {val}"
+                    break
+        seen = {}
+        for k, lab in enumerate(labels):
+            seen[lab] = seen.get(lab, 0) + 1
+            if seen[lab] > 1:
+                labels[k] = f"{lab} ({seen[lab]})"
+
+    md_rows = []
     lines = []
-    for r in rows[start:]:
-        md.append("| " + " | ".join(c.replace("|", "/") for c in r) + " |")
-        pairs = [f"{h}: {v}" for h, v in zip(names, r) if v]
+    for i in range(data_start, len(rows)):
+        if i in header_idx:
+            continue
+        row_cells = [""] * width
+        pairs = []
+        for c, t in zip(rows[i].cells, texts[i]):
+            if c is None or not t:
+                continue
+            cols = cover(c)
+            if not cols:
+                continue
+            row_cells[cols[0]] = t
+            name = " / ".join(dict.fromkeys(labels[k] for k in cols))
+            pairs.append(f"{name}: {t}")
+        if not any(row_cells):
+            continue
+        md_rows.append("| " + " | ".join(v.replace("|", "/") for v in row_cells) + " |")
         if pairs:
             lines.append("; ".join(pairs))
-    if not lines:
-        # таблица из одной шапки: сохраняем хотя бы ее
-        lines = ["; ".join(f"{h}: {v}" for h, v in zip(names, header) if v)]
-    return "\n".join(md), lines
+    if not lines and not md_rows:
+        return "", []
+    md = "\n".join(
+        ["| " + " | ".join(l.replace("|", "/") for l in labels) + " |",
+         "|" + "---|" * width] + md_rows)
+    return md, lines
 
 
 def extract_pdf(path, doc_id, title):
@@ -82,18 +140,23 @@ def extract_pdf(path, doc_id, title):
             try:
                 found = page.find_tables()
                 for t in found:
-                    md, lines = render_table(t.extract())
+                    md, lines = render_table(page, t)
                     if md:
                         tables_md.append(md)
                         table_lines.extend(lines)
             except Exception as e:  # битая таблица не должна ронять документ
                 print(f"  таблица {doc_id} с.{i}: {e}", file=sys.stderr)
             tables_text = "\n".join(table_lines)
+            extra = ""
+            if tables_md:
+                extra += "\n\nТАБЛИЦЫ:\n" + "\n\n".join(tables_md)
+            if tables_text:
+                extra += "\n\nСТРОКИ ТАБЛИЦ:\n" + tables_text
             pages.append({
                 "doc_id": doc_id, "title": title, "page": i, "kind": "pdf",
                 "text": text, "tables_text": tables_text,
                 "tables_md": tables_md,
-                "full": (text + ("\n\nТАБЛИЦЫ:\n" + tables_text if tables_text else "")).strip(),
+                "full": (text + extra).strip(),
             })
     return pages
 

@@ -158,18 +158,6 @@
       "downloaded": "2026-12-27"
     },
     {
-      "id": "p14_mcc_codes",
-      "kind": "pdf",
-      "url": "https://www.raiffeisen.ru/static/common/CCard-images/mcc-codes.pdf",
-      "title": "Памятка по MCC-кодам",
-      "date": null,
-      "category": "кэшбэк",
-      "sha256": "141daaeb85202920da2b5605aa95ed980da56121ff40c50d04973d4ef019ab8e",
-      "file": "data/pdf/p14_mcc_codes.pdf",
-      "bytes": 1311050,
-      "downloaded": "2026-12-27"
-    },
-    {
       "id": "p15_sa_envelope",
       "kind": "pdf",
       "url": "https://www.raiffeisen.ru/static/common/retail/saving/tariffs/SA_Envelope.pdf",
