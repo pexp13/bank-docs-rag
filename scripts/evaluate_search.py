@@ -1,8 +1,10 @@
 """Считает метрики поиска на dev или test.
 
 Пример:
-  python -X utf8 scripts/evaluate_search.py --split dev --out reports/search_dev.json
-  python -X utf8 scripts/evaluate_search.py --split test --out reports/search_test.json
+  python -X utf8 scripts/evaluate_search.py --split dev --chunkers structural,fixed --methods bm25,embed,hybrid --out reports/search_dev.json
+  python -X utf8 scripts/evaluate_search.py --split test --chunkers structural,fixed --methods bm25,embed,hybrid,hybrid_rerank --out reports/search_test.json --details reports/private/search_details_test.json
+
+Дефолты --rrf-k 10 и --cand-n 15 выбраны на dev.
 """
 import argparse
 import json
@@ -53,7 +55,8 @@ def main():
     reranker = Reranker(args.rerank_model, device=args.device) if "hybrid_rerank" in methods else None
     result = {"split": args.split, "methods": methods, "chunkers": {},
               "params": {"rrf_k": args.rrf_k, "cand_n": args.cand_n,
-                         "emb_model": args.emb_model, "rerank_model": args.rerank_model}}
+                         "emb_model": args.emb_model, "rerank_model": args.rerank_model,
+                         "n_boot": args.n_boot}}
     details = []
     for ch_name in chunkers:
         cpath = ROOT / f"data/chunks/{ch_name}.jsonl"

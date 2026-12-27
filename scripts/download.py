@@ -1,8 +1,8 @@
 """Скачивает источники из sources.json в data/ (в git документы не попадают).
 
-Проверяет robots.txt, держит паузу 0,5 с между запросами, считает sha256.
+Проверяет robots.txt, держит паузу 0,7 с между запросами, считает sha256.
 Если прямой запрос не проходит (часть российских сайтов режется VPN),
-пробует локальный обход webr.ru, если он есть на машине.
+пробует локальный обход webru.py, если он есть на машине.
 """
 import hashlib
 import json
@@ -32,19 +32,39 @@ def get_session():
     return s
 
 
+def valid_content(dest, content=None):
+    """Проверяет, что скачался документ, а не страница ошибки."""
+    if content is None:
+        content = dest.read_bytes() if dest.exists() else b""
+    low = content[:4096].lstrip().lower()
+    suffix = dest.suffix.lower()
+    if suffix == ".pdf":
+        return low.startswith(b"%pdf")
+    if suffix == ".html":
+        return any(x in low for x in (b"<html", b"<!doctype", b"<title"))
+    if suffix == ".txt":
+        return bool(low) and b"<html" not in low and b"<!doctype" not in low
+    return bool(low)
+
+
 def proxy_fetch(url, dest):
     """Запасной путь для сайтов, недоступных напрямую: локальный webru.py."""
     if not WEBRU.exists():
         return False
     cmd = [sys.executable, "-X", "utf8", str(WEBRU), url, "--save", str(dest), "--max", "50"]
     r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    return r.returncode == 0 and dest.exists() and dest.stat().st_size > 0
+    if r.returncode == 0 and valid_content(dest):
+        return True
+    dest.unlink(missing_ok=True)
+    return False
 
 
 def fetch(session, url, dest):
     try:
         r = session.get(url, timeout=45)
         r.raise_for_status()
+        if not valid_content(dest, r.content):
+            raise requests.RequestException("ответ не похож на нужный документ")
         dest.write_bytes(r.content)
         return
     except requests.RequestException as e:
@@ -99,7 +119,13 @@ def main(only=None):
         dest = DATA / ext / f"{s['id']}.{ext}"
         rel = dest.relative_to(ROOT).as_posix()
         if not dest.exists():
-            if not allowed(session, s["url"], robots):
+            try:
+                ok = allowed(session, s["url"], robots)
+            except Exception as e:
+                print(f"[{i}] не удалось проверить robots.txt для {s['id']}: {e}, пропускаю")
+                s["error"] = f"robots.txt: {e}"
+                continue
+            if not ok:
                 print(f"[{i}] robots.txt запрещает {s['url']}, пропускаю")
                 s["skipped"] = "robots.txt"
                 continue

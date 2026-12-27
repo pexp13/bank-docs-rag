@@ -1,10 +1,13 @@
 """Собирает отчет о корпусе, нарезках и вопросах в reports/corpus_stats.json."""
 import json
 import statistics
+import sys
 from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from rag.chunking import FIXED_OVERLAP, FIXED_TARGET
 
 
 def load_jsonl(path):
@@ -41,8 +44,8 @@ def main():
                 "median_tokens": int(statistics.median(toks)),
                 "min_tokens": min(toks),
                 "max_tokens": max(toks),
-                "overlap_tokens": 80,
-                "target_tokens": 400,
+                "overlap_tokens": FIXED_OVERLAP,
+                "target_tokens": FIXED_TARGET,
             })
     qs = load_jsonl(ROOT / "questions/questions.jsonl")
     ans = [q for q in qs if q["kind"] == "answerable"]

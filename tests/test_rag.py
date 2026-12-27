@@ -19,6 +19,8 @@ def test_norm_and_canon():
 
 def test_metrics_toy():
     assert recall_at([9, 1, 2], {1}, 5) == 1.0
+    assert recall_at([9, 1, 2], {1, 2}, 5) == 1.0
+    assert recall_at([9, 1, 3], {1, 2}, 5) == 0.5
     assert recall_at([9, 2, 3, 4, 5, 1], {1}, 5) == 0.0
     assert mrr_at([9, 1, 2], {1}) == 0.5
     assert mrr_at([9, 8], {1}) == 0.0

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .text import canon, lemmatize
+from .text import canon, lemma, words
 
 
 def file_hash(path):
@@ -22,9 +22,9 @@ def index_text(c):
 
 def lemmatize_cached(text, cache):
     out = []
-    for w in re.findall(r"[а-яa-z0-9]+", text.lower().replace("ё", "е")):
+    for w in words(text):
         if w not in cache:
-            cache[w] = lemmatize(w)[0] if lemmatize(w) else w
+            cache[w] = lemma(w)
         out.append(cache[w])
     return out
 

@@ -19,15 +19,17 @@ def fmt(x, signed=False):
 
 def make(data, show_diff=True):
     lines = []
+    n_boot = data.get("params", {}).get("n_boot", 2000)
     for ch_name, ch in data["chunkers"].items():
         lines.append(f"### {CHUNKERS.get(ch_name, ch_name)}\n")
         lines.append("| Метод | Recall@5 | MRR@10 | nDCG@10 |")
         lines.append("|---|---:|---:|---:|")
         for m, vals in ch["methods"].items():
             lines.append(f"| {NAMES.get(m, m)} | {fmt(vals['recall@5'])} | {fmt(vals['mrr@10'])} | {fmt(vals['ndcg@10'])} |")
-        if show_diff:
+        has_diff = any(vals.get("diff_vs_bm25") for vals in ch["methods"].values())
+        if show_diff and "bm25" in ch["methods"] and has_diff:
             lines.append("")
-            lines.append("Разница с BM25 и 95% интервал парного бутстрепа (2000 пересчетов):\n")
+            lines.append(f"Разница с BM25 и 95% интервал парного бутстрепа ({n_boot} пересчетов):\n")
             lines.append("| Метод | Δ Recall@5 | Δ MRR@10 | Δ nDCG@10 |")
             lines.append("|---|---|---|---|")
             for m, vals in ch["methods"].items():
@@ -35,8 +37,11 @@ def make(data, show_diff=True):
                     continue
                 cells = []
                 for metric in ("recall@5", "mrr@10", "ndcg@10"):
-                    d = vals["diff_vs_bm25"][metric]
-                    cells.append(f"{fmt(d['mean'], True)} [{fmt(d['ci_low'], True)}; {fmt(d['ci_high'], True)}]")
+                    d = vals.get("diff_vs_bm25", {}).get(metric)
+                    if not d:
+                        cells.append("нет")
+                    else:
+                        cells.append(f"{fmt(d['mean'], True)} [{fmt(d['ci_low'], True)}; {fmt(d['ci_high'], True)}]")
                 lines.append(f"| {NAMES.get(m, m)} | " + " | ".join(cells) + " |")
         lines.append("")
     return "\n".join(lines)

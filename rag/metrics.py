@@ -3,7 +3,10 @@ import numpy as np
 
 
 def recall_at(ranked_idx, relevant, k=5):
-    return 1.0 if any(i in relevant for i in ranked_idx[:k]) else 0.0
+    """Доля релевантных кусков вопроса, попавших в топ-k."""
+    if not relevant:
+        return 0.0
+    return len(set(ranked_idx[:k]) & set(relevant)) / len(relevant)
 
 
 def mrr_at(ranked_idx, relevant, k=10):

@@ -7,7 +7,9 @@ from transformers import AutoTokenizer
 
 from .text import norm_ws
 
-CLAUSE_RE = re.compile(r"(?m)^[ \t]*(\d{1,2}(?:\.\d{1,2}){0,3})\.[ \t]+(?=\S)")
+CLAUSE_RE = re.compile(r"(?m)^[ \t]*(\d{1,2}(?:\.\d{1,3}){0,4})\.[ \t]+(?=\S)")
+FIXED_TARGET = 400
+FIXED_OVERLAP = 80
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+)$")
 PAGE_FOOTER_RE = re.compile(r"^(Страница\s+\d+\s+из\s+\d+|\d{1,3}|_{5,})$")
 SENT_SPLIT = re.compile(r"(?<=[.!?;])\s+(?=[А-ЯA-Z«(])")
@@ -237,7 +239,7 @@ def _nearest_item(pos, spans, default):
 
 
 def fixed_chunks(pages_by_doc, docs_meta, tokenizer_name="intfloat/multilingual-e5-small",
-                 target=400, overlap=80):
+                 target=FIXED_TARGET, overlap=FIXED_OVERLAP):
     tokenizer = AutoTokenizer.from_pretrained(tokenizer_name)
     step = target - overlap
     out = []

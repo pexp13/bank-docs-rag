@@ -55,7 +55,8 @@ def assign_splits(rows, seed=42):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--file", default=str(QFILE))
-    ap.add_argument("--split", action="store_true")
+    ap.add_argument("--split", action="store_true", help="разложить по dev/test и сохранить")
+    ap.add_argument("--save", action="store_true", help="сохранить unit_id и doc_title, не меняя split")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
     qpath = Path(args.file)
@@ -125,6 +126,8 @@ def main():
     if args.split:
         rows = assign_splits(rows)
         save_jsonl(qpath, rows)
+    elif args.save:
+        save_jsonl(qpath, rows)
     ans = [r for r in rows if r.get("kind") == "answerable"]
     un = [r for r in rows if r.get("kind") == "unanswerable"]
     print(f"вопросов: {len(rows)}, с ответом {len(ans)}, без ответа {len(un)}")
@@ -145,6 +148,10 @@ def main():
             unit_splits[r["unit_id"]].add(r.get("split"))
         leaks = [u for u, s in unit_splits.items() if len(s) > 1]
         print("утечек пунктов между dev и test:", len(leaks))
+        if leaks:
+            errors.append(f"утечка пунктов между dev и test: {leaks[:5]}")
+            for u in leaks:
+                print("  ОШИБКА: пункт в dev и test:", u)
     if errors:
         sys.exit(1)
 

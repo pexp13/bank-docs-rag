@@ -195,18 +195,26 @@ def html_main(soup):
                 best, best_score = c, score
     if best is None or len(clean(best.get_text(" ", strip=True))) < 300:
         best = soup.body or soup
-    # превращаем заголовки и абзацы в строки
+    # обходим блоки сверху вниз: контейнер с вложенными блоками не дублируем
     lines = []
-    for el in best.find_all(["h1", "h2", "h3", "h4", "h5", "p", "li", "tr", "div", "span", "td", "th", "summary"]):
-        if el.find(["h1", "h2", "h3", "h4", "h5", "p", "li", "table"]):
-            continue
+    block_tags = {"h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "ul", "ol", "table",
+                  "tr", "td", "th", "div", "section", "article", "summary", "dt", "dd"}
+
+    def walk(el):
+        children = [c for c in el.children if getattr(c, "name", None)]
+        if any(c.name in block_tags for c in children):
+            for c in children:
+                walk(c)
+            return
         t = clean(el.get_text(" ", strip=True))
-        if not t or t in lines[-1:]:
-            continue
-        tag = el.name
-        if tag in ("h1", "h2", "h3", "h4", "h5"):
-            t = ("#" * int(tag[1])) + " " + t
-        lines.append(t)
+        if not t:
+            return
+        if len(el.name) == 2 and el.name[0] == "h" and el.name[1].isdigit():
+            t = ("#" * int(el.name[1])) + " " + t
+        if not lines or t != lines[-1]:
+            lines.append(t)
+
+    walk(best)
     if not lines:
         lines = [clean(best.get_text("\n", strip=True))]
     # до заголовка h1 обычно идут только хлебные крошки
@@ -214,19 +222,17 @@ def html_main(soup):
         if line.startswith("# "):
             lines = lines[i:]
             break
-    boiler = {"Ответ был полезен?", "Да", "Нет", "Другое", "Отправить",
-              "Копировать ссылку", "Страница была полезной?",
-              "Пожалуйста, расскажите, почему вам не подошел этот ответ?",
-              "Ответ ссылается на неактуальные данные",
-              "Ответ не помог решить проблему",
-              "Спасибо, что помогаете нам стать лучше!"}
+    boiler_sub = (
+        "Ответ был полезен", "Пожалуйста, расскажите", "Ответ ссылается на",
+        "Ответ не помог", "Спасибо, что помогаете", "Эта страница полезна",
+        "клиентов считают страницу полезной", "Страница была полезной",
+        "Последнее обновление страницы", "На сайте Банка России используются файлы cookie",
+        "Оставаясь на www.cbr.ru", "Копировать ссылку", "Обновлено:",
+    )
+    boiler_exact = {"Да", "Нет", "Другое", "Отправить"}
     out = []
     for line in lines:
-        if line in boiler:
-            continue
-        if line.startswith("На сайте Банка России используются файлы cookie"):
-            continue
-        if line.startswith("Оставаясь на www.cbr.ru"):
+        if line in boiler_exact or any(s in line for s in boiler_sub):
             continue
         out.append(line)
     return "\n".join(out)
