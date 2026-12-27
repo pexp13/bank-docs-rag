@@ -3,11 +3,9 @@ import numpy as np
 from scipy.stats import binomtest
 
 
-def recall_at(ranked_idx, relevant, k=5):
-    """Доля релевантных кусков вопроса, попавших в топ-k."""
-    if not relevant:
-        return 0.0
-    return len(set(ranked_idx[:k]) & set(relevant)) / len(relevant)
+def hit_at(ranked_idx, relevant, k=5):
+    """1, если в топ-k есть хотя бы один кусок с ответом, иначе 0."""
+    return float(bool(set(ranked_idx[:k]) & set(relevant)))
 
 
 def mrr_at(ranked_idx, relevant, k=10):
@@ -30,7 +28,7 @@ def ndcg_at(ranked_idx, relevant, k=10):
 def per_question(rankings, relevant_sets):
     """Возвращает словарь метрик -> массив значений по вопросам."""
     return {
-        "recall@5": np.array([recall_at(r, rel, 5) for r, rel in zip(rankings, relevant_sets)], dtype=float),
+        "hit@5": np.array([hit_at(r, rel, 5) for r, rel in zip(rankings, relevant_sets)], dtype=float),
         "mrr@10": np.array([mrr_at(r, rel) for r, rel in zip(rankings, relevant_sets)], dtype=float),
         "ndcg@10": np.array([ndcg_at(r, rel, 10) for r, rel in zip(rankings, relevant_sets)], dtype=float),
     }

@@ -134,9 +134,13 @@ def rrf_fuse(rankings, k=60, weights=None, top_n=None):
 
 
 def relevance_for_question(q, chunks_by_doc):
-    """Релевантный кусок: тот же документ и в тексте есть канонический вид цитаты."""
+    """Релевантный кусок содержит цитату и взят из документа вопроса.
+
+    also_doc_ids: другие документы, где та же цитата отвечает на тот же вопрос.
+    """
     cq = canon(q["quote"])
-    return {c["_i"] for c in chunks_by_doc[q["doc_id"]] if cq in c.get("_canon", "")}
+    docs = [q["doc_id"], *q.get("also_doc_ids", [])]
+    return {c["_i"] for d in docs for c in chunks_by_doc[d] if cq in c.get("_canon", "")}
 
 
 def attach_indices(chunks):

@@ -8,7 +8,7 @@ QF = ROOT / "questions/questions.jsonl"
 OUT = ROOT / "reports/review.html"
 
 QUESTIONS = [json.loads(l) for l in QF.read_text(encoding="utf-8").splitlines() if l.strip()]
-# сначала новый тест, потом остальное (dev)
+# сначала тест, потом остальное (dev)
 QUESTIONS.sort(key=lambda q: (0 if q.get("split") == "test" else 1, int(q["id"][1:])))
 meta = {
     "answerable": sum(1 for q in QUESTIONS if q["kind"] == "answerable"),
@@ -78,9 +78,9 @@ TEMPLATE = r"""<!DOCTYPE html>
     <span class="stats">Оценки и заметки хранятся в этом браузере (localStorage).</span>
   </div>
   <div class="tabs" id="tabs">
-    <button data-tab="test">Новый тест (__NT__)</button>
+    <button data-tab="test" class="active">Тест (__NT__)</button>
     <button data-tab="dev">Остальное, dev (__ND__)</button>
-    <button data-tab="all" class="active">Все, новый тест сначала (__N__)</button>
+    <button data-tab="all">Все, тест сначала (__N__)</button>
     <button data-tab="answerable">С ответом (__NA__)</button>
     <button data-tab="unanswerable">Без ответа (__NU__)</button>
     <button data-tab="todo">Без оценки (<span id="todo-n"></span>)</button>
@@ -90,10 +90,10 @@ TEMPLATE = r"""<!DOCTYPE html>
 <script>
 const QUESTIONS = __DATA__;
 const META = __META__;
-const KEY = "bank-docs-rag-review-v1";
+const KEY = "bank-docs-rag-review-v2";
 let state = {};
 try { state = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { state = {}; }
-let tab = "all";
+let tab = "test";
 let search = "";
 
 function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
@@ -107,10 +107,11 @@ function cardHtml(q) {
     ? `<div class="row"><span class="label">Короткий ответ</span><div class="answer">${esc(q.answer)}</div></div>
        <div class="row"><span class="label">Цитата из документа</span><div class="quote">${esc(q.quote)}</div></div>
        <div class="row src">Документ: ${esc(q.doc_title || q.doc_id)} <code>${esc(q.doc_id)}</code></div>
+       ${q.also_doc_ids ? `<div class="row src">Та же цитата засчитывается в: <code>${esc(q.also_doc_ids.join(", "))}</code></div>` : ""}
        <div class="row src">Страница: <b>${esc(q.page)}</b></div>`
     : `<div class="row noanswer">Ответа в корпусе нет</div>`;
   const cls = s === "верно" ? "done" : s === "исправить" ? "fix" : s === "выбросить" ? "drop" : "";
-  const part = q.split === "test" ? "новый тест" : "dev";
+  const part = q.split === "test" ? "тест" : "dev";
   return `<div class="card ${cls}" data-id="${esc(q.id)}" data-kind="${esc(q.kind)}">
     <div class="top"><span>${esc(q.id)} · ${part} · ${q.kind === "answerable" ? "с ответом" : "без ответа"} · пункт: ${esc(q.unit_id || q.topic || "")}</span><span class="st">${s ? "оценка: " + esc(s) : "не оценено"}</span></div>
     <div class="q">${esc(q.question)}</div>

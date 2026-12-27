@@ -146,6 +146,11 @@ def main():
         unit_splits = defaultdict(set)
         for r in rows:
             unit_splits[r["unit_id"]].add(r.get("split"))
+            # пункты других документов, где стоит та же цитата
+            for doc_id in r.get("also_doc_ids", []):
+                for c in chunks_by_doc[doc_id]:
+                    if canon(r["quote"]) in canon(c["text"]):
+                        unit_splits[f"{doc_id}::{c['item']}"].add(r.get("split"))
         leaks = [u for u, s in unit_splits.items() if len(s) > 1]
         print("утечек пунктов между dev и test:", len(leaks))
         if leaks:

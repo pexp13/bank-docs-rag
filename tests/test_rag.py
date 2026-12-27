@@ -5,8 +5,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from rag.metrics import mcnemar_exact, ndcg_at, mrr_at, paired_bootstrap, recall_at
-from rag.retrieval import rrf_fuse
+from rag.metrics import mcnemar_exact, ndcg_at, mrr_at, paired_bootstrap, hit_at
+from rag.retrieval import attach_indices, relevance_for_question, rrf_fuse
 from rag.text import canon, norm_ws, quote_lemma_overlap
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -18,10 +18,10 @@ def test_norm_and_canon():
 
 
 def test_metrics_toy():
-    assert recall_at([9, 1, 2], {1}, 5) == 1.0
-    assert recall_at([9, 1, 2], {1, 2}, 5) == 1.0
-    assert recall_at([9, 1, 3], {1, 2}, 5) == 0.5
-    assert recall_at([9, 2, 3, 4, 5, 1], {1}, 5) == 0.0
+    assert hit_at([9, 1, 2], {1}, 5) == 1.0
+    assert hit_at([9, 1, 2], {1, 2}, 5) == 1.0
+    assert hit_at([9, 1, 3], {1, 2}, 5) == 1.0
+    assert hit_at([9, 2, 3, 4, 5, 1], {1}, 5) == 0.0
     assert mrr_at([9, 1, 2], {1}) == 0.5
     assert mrr_at([9, 8], {1}) == 0.0
     assert ndcg_at([1, 9], {1}) == pytest.approx(1.0)
@@ -52,6 +52,14 @@ def test_quote_overlap():
     assert 0.0 < x < 1.0
 
 
+def test_relevance_uses_also_doc_ids():
+    chunks = attach_indices([{"doc_id": d, "text": "Лимит до 20:00 по Москве."} for d in ("a", "b", "c")])
+    by_doc = {c["doc_id"]: [c] for c in chunks}
+    q = {"doc_id": "a", "quote": "до 20:00"}
+    assert relevance_for_question(q, by_doc) == {0}
+    assert relevance_for_question({**q, "also_doc_ids": ["b"]}, by_doc) == {0, 1}
+
+
 def test_rrf_orders_common_hits():
     r1 = [(1, 10.0), (2, 5.0), (3, 1.0)]
     r2 = [(2, 9.0), (1, 8.0), (4, 1.0)]
@@ -63,7 +71,7 @@ def test_rrf_orders_common_hits():
 def test_questions_splits_and_quotes():
     rows = [json.loads(l) for l in (ROOT / "questions/questions.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
     test_rows = [r for r in rows if r["split"] == "test"]
-    assert sum(1 for r in test_rows if r["kind"] == "answerable") == 80
+    assert sum(1 for r in test_rows if r["kind"] == "answerable") == 40
     assert sum(1 for r in test_rows if r["kind"] == "unanswerable") == 25
     assert sum(1 for r in rows if r["split"] == "dev" and r["kind"] == "answerable") >= 100
     by_unit = defaultdict(set)

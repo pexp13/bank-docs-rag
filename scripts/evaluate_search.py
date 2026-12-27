@@ -136,27 +136,27 @@ def main():
                     m["diff_vs_bm25"][metric] = paired_bootstrap(
                         arrays["bm25"][metric], arrays[method][metric], n_boot=args.n_boot)
                 if method != "bm25":
-                    base_hit = arrays["bm25"]["recall@5"] > 0
-                    other_hit = arrays[method]["recall@5"] > 0
+                    base_hit = arrays["bm25"]["hit@5"] > 0
+                    other_hit = arrays[method]["hit@5"] > 0
                     m["mcnemar_vs_bm25"] = {
                         **mcnemar_exact(base_hit, other_hit),
-                        "rule": "вопрос найден, если Recall@5 > 0",
+                        "rule": "вопрос найден, если он есть в топ-5 (Hit@5)",
                     }
             def group(mask):
                 n = int(mask.sum())
                 if n == 0:
-                    return {"n": 0, "mean_overlap": None, "recall@5": None,
+                    return {"n": 0, "mean_overlap": None, "hit@5": None,
                             "mrr@10": None, "ndcg@10": None}
                 return {
                     "n": n,
                     "mean_overlap": float(overlaps[mask].mean()),
-                    "recall@5": float(arrays[method]["recall@5"][mask].mean()),
+                    "hit@5": float(arrays[method]["hit@5"][mask].mean()),
                     "mrr@10": float(arrays[method]["mrr@10"][mask].mean()),
                     "ndcg@10": float(arrays[method]["ndcg@10"][mask].mean()),
                 }
             m["by_overlap"] = {"low": group(low_mask), "high": group(high_mask)}
             method_metrics[method] = m
-            print(f"  {method}: Recall@5={m['recall@5']:.3f} MRR@10={m['mrr@10']:.3f} nDCG@10={m['ndcg@10']:.3f}")
+            print(f"  {method}: Hit@5={m['hit@5']:.3f} MRR@10={m['mrr@10']:.3f} nDCG@10={m['ndcg@10']:.3f}")
         result["chunkers"][ch_name] = {"n_chunks": len(chunks), "n_questions": len(questions),
                                       "methods": method_metrics}
     if args.out:

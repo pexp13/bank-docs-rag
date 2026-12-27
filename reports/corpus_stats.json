@@ -42,14 +42,14 @@
     "target_tokens": 400
   },
   "questions": {
-    "answerable": 216,
+    "answerable": 218,
     "unanswerable": 50,
-    "answerable_dev": 136,
-    "answerable_test": 80,
+    "answerable_dev": 178,
+    "answerable_test": 40,
     "unanswerable_dev": 25,
     "unanswerable_test": 25,
-    "unique_units": 166,
+    "unique_units": 168,
     "docs_with_questions": 46,
-    "quote_chars_median": 101
+    "quote_chars_median": 102
   }
 }

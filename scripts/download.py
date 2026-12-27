@@ -1,12 +1,9 @@
 """Скачивает источники из sources.json в data/ (в git документы не попадают).
 
 Проверяет robots.txt, держит паузу 0,7 с между запросами, считает sha256.
-Если прямой запрос не проходит (часть российских сайтов режется VPN),
-пробует локальный обход webru.py, если он есть на машине.
 """
 import hashlib
 import json
-import subprocess
 import sys
 import time
 from datetime import date
@@ -23,7 +20,6 @@ DATA = ROOT / "data"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "Chrome/126 Safari/537.36")
 DELAY = 0.7
-WEBRU = Path.home() / ".config/opencode/bin/webru.py"
 
 
 def get_session():
@@ -47,18 +43,6 @@ def valid_content(dest, content=None):
     return bool(low)
 
 
-def proxy_fetch(url, dest):
-    """Запасной путь для сайтов, недоступных напрямую: локальный webru.py."""
-    if not WEBRU.exists():
-        return False
-    cmd = [sys.executable, "-X", "utf8", str(WEBRU), url, "--save", str(dest), "--max", "50"]
-    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if r.returncode == 0 and valid_content(dest):
-        return True
-    dest.unlink(missing_ok=True)
-    return False
-
-
 def fetch(session, url, dest):
     try:
         r = session.get(url, timeout=45)
@@ -68,9 +52,7 @@ def fetch(session, url, dest):
         dest.write_bytes(r.content)
         return
     except requests.RequestException as e:
-        if not proxy_fetch(url, dest):
-            raise RuntimeError(f"не скачалось: {url}: {e}") from e
-        print("  через webru.py")
+        raise RuntimeError(f"не скачалось: {url}: {e}") from e
 
 
 def allowed(session, url, cache):
