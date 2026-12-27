@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from rag.answer import REFUSAL, build_prompt, is_refusal
 from rag.metrics import mcnemar_exact, ndcg_at, mrr_at, paired_bootstrap, hit_at
 from rag.retrieval import attach_indices, relevance_for_question, rrf_fuse
 from rag.text import canon, norm_ws, quote_lemma_overlap
@@ -58,6 +59,12 @@ def test_relevance_uses_also_doc_ids():
     q = {"doc_id": "a", "quote": "до 20:00"}
     assert relevance_for_question(q, by_doc) == {0}
     assert relevance_for_question({**q, "also_doc_ids": ["b"]}, by_doc) == {0, 1}
+
+
+def test_prompt_and_refusal():
+    p = build_prompt("Сколько стоит?", [{"title": "Тарифы", "page_start": 2, "text": "Не взимается"}])
+    assert "[1] Тарифы, стр. 2" in p and p.endswith("Вопрос: Сколько стоит?")
+    assert is_refusal(REFUSAL) and not is_refusal("Комиссии нет [1].")
 
 
 def test_rrf_orders_common_hits():
