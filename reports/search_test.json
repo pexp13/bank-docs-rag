@@ -248,7 +248,6 @@
     "rrf_k": 10,
     "cand_n": 15,
     "emb_model": "intfloat/multilingual-e5-small",
-    "rerank_model": "DiTy/cross-encoder-russian-msmarco",
-    "rerank_all_selected": true
+    "rerank_model": "DiTy/cross-encoder-russian-msmarco"
   }
 }

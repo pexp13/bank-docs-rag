@@ -31,8 +31,8 @@ def main():
     ap.add_argument("--chunkers", default="structural,fixed")
     ap.add_argument("--methods", default=",".join(ALL_METHODS))
     ap.add_argument("--split", default="dev", choices=["dev", "test", "all"])
-    ap.add_argument("--rrf-k", type=int, default=60)
-    ap.add_argument("--cand-n", type=int, default=30)
+    ap.add_argument("--rrf-k", type=int, default=10)
+    ap.add_argument("--cand-n", type=int, default=15)
     ap.add_argument("--emb-model", default="intfloat/multilingual-e5-small")
     ap.add_argument("--rerank-model", default="DiTy/cross-encoder-russian-msmarco")
     ap.add_argument("--device", default="cpu")
@@ -53,8 +53,7 @@ def main():
     reranker = Reranker(args.rerank_model, device=args.device) if "hybrid_rerank" in methods else None
     result = {"split": args.split, "methods": methods, "chunkers": {},
               "params": {"rrf_k": args.rrf_k, "cand_n": args.cand_n,
-                         "emb_model": args.emb_model, "rerank_model": args.rerank_model,
-                         "rerank_all_selected": "hybrid_rerank" in methods}}
+                         "emb_model": args.emb_model, "rerank_model": args.rerank_model}}
     details = []
     for ch_name in chunkers:
         cpath = ROOT / f"data/chunks/{ch_name}.jsonl"
