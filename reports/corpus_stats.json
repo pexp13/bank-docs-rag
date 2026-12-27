@@ -19,24 +19,24 @@
   "docs_extracted": 49,
   "pdf_pages": 228,
   "html_pages": 26,
-  "chars_total": 1449627,
+  "chars_total": 1403778,
   "tables_total": 33,
   "pdf_with_tables": 8,
   "chunks_structural": {
-    "count": 2506,
-    "median_chars": 347,
-    "min_chars": 30,
+    "count": 2490,
+    "median_chars": 346,
+    "min_chars": 31,
     "max_chars": 2334,
     "docs_covered": 49
   },
   "chunks_fixed": {
-    "count": 1110,
-    "median_chars": 1673,
-    "min_chars": 367,
+    "count": 1079,
+    "median_chars": 1669,
+    "min_chars": 319,
     "max_chars": 2187,
     "docs_covered": 49,
     "median_tokens": 400,
-    "min_tokens": 84,
+    "min_tokens": 81,
     "max_tokens": 400,
     "overlap_tokens": 80,
     "target_tokens": 400
@@ -48,7 +48,7 @@
     "answerable_test": 39,
     "unanswerable_dev": 20,
     "unanswerable_test": 5,
-    "unique_units": 94,
+    "unique_units": 89,
     "docs_with_questions": 34,
     "quote_chars_median": 80
   }
