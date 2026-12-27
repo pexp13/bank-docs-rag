@@ -1,0 +1,139 @@
+"""Считает метрики поиска на dev или test.
+
+Пример:
+  python -X utf8 scripts/evaluate_search.py --split dev --out reports/search_dev.json
+  python -X utf8 scripts/evaluate_search.py --split test --out reports/search_test.json
+"""
+import argparse
+import json
+import sys
+import time
+from collections import defaultdict
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from rag.metrics import paired_bootstrap, per_question, summarize
+from rag.retrieval import (BM25Retriever, EmbeddingRetriever, Reranker, attach_indices,
+                           relevance_for_question, rrf_fuse)
+
+ALL_METHODS = ["bm25", "embed", "hybrid", "hybrid_rerank"]
+
+
+def load_jsonl(path):
+    return [json.loads(l) for l in Path(path).read_text(encoding="utf-8").splitlines() if l.strip()]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--chunkers", default="structural,fixed")
+    ap.add_argument("--methods", default=",".join(ALL_METHODS))
+    ap.add_argument("--split", default="dev", choices=["dev", "test", "all"])
+    ap.add_argument("--rrf-k", type=int, default=60)
+    ap.add_argument("--cand-n", type=int, default=30)
+    ap.add_argument("--emb-model", default="intfloat/multilingual-e5-small")
+    ap.add_argument("--rerank-model", default="DiTy/cross-encoder-russian-msmarco")
+    ap.add_argument("--device", default="cpu")
+    ap.add_argument("--out", default="")
+    ap.add_argument("--details", default="")
+    ap.add_argument("--n-boot", type=int, default=2000)
+    ap.add_argument("--limit", type=int, default=0, help="первые N вопросов, для быстрой проверки")
+    args = ap.parse_args()
+
+    methods = [m.strip() for m in args.methods.split(",") if m.strip()]
+    chunkers = [c.strip() for c in args.chunkers.split(",") if c.strip()]
+    questions = [q for q in load_jsonl(ROOT / "questions/questions.jsonl")
+                 if q["kind"] == "answerable" and (args.split == "all" or q.get("split") == args.split)]
+    if args.limit:
+        questions = questions[:args.limit]
+    print(f"вопросов с ответом ({args.split}): {len(questions)}")
+
+    reranker = Reranker(args.rerank_model, device=args.device) if "hybrid_rerank" in methods else None
+    result = {"split": args.split, "methods": methods, "chunkers": {},
+              "params": {"rrf_k": args.rrf_k, "cand_n": args.cand_n,
+                         "emb_model": args.emb_model, "rerank_model": args.rerank_model,
+                         "rerank_all_selected": "hybrid_rerank" in methods}}
+    details = []
+    for ch_name in chunkers:
+        cpath = ROOT / f"data/chunks/{ch_name}.jsonl"
+        chunks = attach_indices(load_jsonl(cpath))
+        by_doc = defaultdict(list)
+        for c in chunks:
+            by_doc[c["doc_id"]].append(c)
+        rel_sets = [relevance_for_question(q, by_doc) for q in questions]
+        print(f"\n[{ch_name}] кусков {len(chunks)}")
+
+        bm25 = BM25Retriever(chunks, cpath, ROOT / "cache") if ("bm25" in methods or "hybrid" in methods or "hybrid_rerank" in methods) else None
+        emb = EmbeddingRetriever(chunks, cpath, ROOT / "cache", args.emb_model, args.device) if ("embed" in methods or "hybrid" in methods or "hybrid_rerank" in methods) else None
+
+        rankings = {}
+        for method in methods:
+            t0 = time.time()
+            all_rank = []
+            for qi, q in enumerate(questions):
+                if method == "bm25":
+                    ranked = bm25.rank(q["question"])
+                elif method == "embed":
+                    ranked = emb.rank(q["question"])
+                elif method == "hybrid":
+                    rb = bm25.rank(q["question"], top_k=100)
+                    re = emb.rank(q["question"], top_k=100)
+                    ranked = rrf_fuse([rb, re], k=args.rrf_k, top_n=100)
+                elif method == "hybrid_rerank":
+                    rb = bm25.rank(q["question"], top_k=100)
+                    re = emb.rank(q["question"], top_k=100)
+                    fused = rrf_fuse([rb, re], k=args.rrf_k, top_n=100)
+                    pool = fused[:args.cand_n]
+                    rer = reranker.rerank(q["question"], pool, chunks)
+                    rest = [x for x in fused[args.cand_n:]]
+                    ranked = rer + rest
+                else:
+                    raise ValueError(method)
+                all_rank.append([i for i, _ in ranked])
+                if args.details:
+                    rel = rel_sets[qi]
+                    first = next((r for r, (i, _) in enumerate(ranked, 1) if i in rel), None)
+                    details.append({
+                        "chunker": ch_name, "method": method, "question_id": q["id"],
+                        "question": q["question"], "doc_id": q["doc_id"],
+                        "first_relevant_rank": first,
+                        "top5": [{"rank": r, "chunk_id": chunks[i]["chunk_id"],
+                                  "doc_id": chunks[i]["doc_id"], "item": chunks[i]["item"],
+                                  "page": chunks[i]["page_start"],
+                                  "relevant": i in rel,
+                                  "text": chunks[i]["text"][:350]}
+                                 for r, (i, _) in enumerate(ranked[:5], 1)],
+                    })
+            rankings[method] = all_rank
+            print(f"  {method}: {time.time() - t0:.1f} с")
+
+        method_metrics = {}
+        arrays = {}
+        for method in methods:
+            arrays[method] = per_question(rankings[method], rel_sets)
+            m = summarize(arrays[method])
+            m["diff_vs_bm25"] = {}
+            if "bm25" in arrays:
+                for metric in arrays[method]:
+                    m["diff_vs_bm25"][metric] = paired_bootstrap(
+                        arrays["bm25"][metric], arrays[method][metric], n_boot=args.n_boot)
+            method_metrics[method] = m
+            print(f"  {method}: Recall@5={m['recall@5']:.3f} MRR@10={m['mrr@10']:.3f} nDCG@10={m['ndcg@10']:.3f}")
+        result["chunkers"][ch_name] = {"n_chunks": len(chunks), "n_questions": len(questions),
+                                      "methods": method_metrics}
+    if args.out:
+        out = ROOT / args.out if not Path(args.out).is_absolute() else Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print("\nсохранено:", out)
+    if args.details:
+        dp = ROOT / args.details if not Path(args.details).is_absolute() else Path(args.details)
+        dp.parent.mkdir(parents=True, exist_ok=True)
+        dp.write_text("\n".join(json.dumps(d, ensure_ascii=False) for d in details) + "\n", encoding="utf-8")
+        print("детали:", dp)
+
+
+if __name__ == "__main__":
+    main()

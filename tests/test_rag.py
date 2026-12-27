@@ -1,0 +1,62 @@
+import json
+from collections import defaultdict
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from rag.metrics import ndcg_at, mrr_at, paired_bootstrap, recall_at
+from rag.retrieval import rrf_fuse
+from rag.text import canon, norm_ws
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_norm_and_canon():
+    assert norm_ws("  Счёт  \n открыт ") == "Счёт открыт"
+    assert canon("Счёт № 123, открыт!") == "счет 123 открыт"
+
+
+def test_metrics_toy():
+    assert recall_at([9, 1, 2], {1}, 5) == 1.0
+    assert recall_at([9, 2, 3, 4, 5, 1], {1}, 5) == 0.0
+    assert mrr_at([9, 1, 2], {1}) == 0.5
+    assert mrr_at([9, 8], {1}) == 0.0
+    assert ndcg_at([1, 9], {1}) == pytest.approx(1.0)
+    assert ndcg_at([9, 1], {1}) == pytest.approx(1 / np.log2(3))
+
+
+def test_bootstrap_zero_when_same():
+    a = np.array([1.0, 0.0, 1.0, 0.5])
+    r = paired_bootstrap(a, a, n_boot=100, seed=1)
+    assert r["mean"] == 0.0 and r["ci_low"] == 0.0 and r["ci_high"] == 0.0
+
+
+def test_rrf_orders_common_hits():
+    r1 = [(1, 10.0), (2, 5.0), (3, 1.0)]
+    r2 = [(2, 9.0), (1, 8.0), (4, 1.0)]
+    out = [i for i, _ in rrf_fuse([r1, r2], k=60)]
+    assert set(out[:2]) == {1, 2}
+    assert out[-1] == 4 or out[-1] == 3
+
+
+@pytest.mark.skipif(not (ROOT / "questions/questions.jsonl").exists(), reason="нет вопросов")
+def test_questions_splits_and_quotes():
+    rows = [json.loads(l) for l in (ROOT / "questions/questions.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+    assert 100 <= sum(1 for r in rows if r["kind"] == "answerable") <= 150
+    assert 20 <= sum(1 for r in rows if r["kind"] == "unanswerable") <= 30
+    by_unit = defaultdict(set)
+    for r in rows:
+        assert r["split"] in ("dev", "test")
+        by_unit[r.get("unit_id") or ("unans::" + r["topic"])].add(r["split"])
+        if r["kind"] == "answerable":
+            assert r["quote"] and r["doc_id"] and r["page"]
+    assert not [u for u, s in by_unit.items() if len(s) > 1]
+
+
+@pytest.mark.skipif(not (ROOT / "data/chunks/fixed.jsonl").exists(), reason="нет нарезки")
+def test_fixed_chunk_sizes():
+    chunks = [json.loads(l) for l in (ROOT / "data/chunks/fixed.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+    toks = [c["n_tokens"] for c in chunks]
+    assert max(toks) <= 400
+    assert sorted(toks)[len(toks) // 2] >= 300
