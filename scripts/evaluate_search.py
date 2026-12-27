@@ -17,9 +17,10 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from rag.metrics import paired_bootstrap, per_question, summarize
+from rag.metrics import mcnemar_exact, paired_bootstrap, per_question, summarize
 from rag.retrieval import (BM25Retriever, EmbeddingRetriever, Reranker, attach_indices,
                            relevance_for_question, rrf_fuse)
+from rag.text import quote_lemma_overlap
 
 ALL_METHODS = ["bm25", "embed", "hybrid", "hybrid_rerank"]
 
@@ -53,10 +54,21 @@ def main():
     print(f"вопросов с ответом ({args.split}): {len(questions)}")
 
     reranker = Reranker(args.rerank_model, device=args.device) if "hybrid_rerank" in methods else None
+    overlaps = np.array([quote_lemma_overlap(q["question"], q["quote"]) for q in questions])
+    overlap_median = float(np.median(overlaps)) if len(overlaps) else 0.0
+    low_mask = overlaps <= overlap_median
+    high_mask = overlaps > overlap_median
     result = {"split": args.split, "methods": methods, "chunkers": {},
               "params": {"rrf_k": args.rrf_k, "cand_n": args.cand_n,
                          "emb_model": args.emb_model, "rerank_model": args.rerank_model,
-                         "n_boot": args.n_boot}}
+                         "n_boot": args.n_boot},
+              "lexical_overlap": {
+                  "definition": "доля словоупотреблений вопроса, чья лемма встречается в цитате",
+                  "mean": float(overlaps.mean()) if len(overlaps) else 0.0,
+                  "median": overlap_median,
+                  "low_n": int(low_mask.sum()), "high_n": int(high_mask.sum()),
+                  "split_rule": "низкое совпадение <= медианы, высокое > медианы",
+              }}
     details = []
     for ch_name in chunkers:
         cpath = ROOT / f"data/chunks/{ch_name}.jsonl"
@@ -100,6 +112,7 @@ def main():
                     details.append({
                         "chunker": ch_name, "method": method, "question_id": q["id"],
                         "question": q["question"], "doc_id": q["doc_id"],
+                        "overlap": float(overlaps[qi]),
                         "first_relevant_rank": first,
                         "top5": [{"rank": r, "chunk_id": chunks[i]["chunk_id"],
                                   "doc_id": chunks[i]["doc_id"], "item": chunks[i]["item"],
@@ -117,10 +130,31 @@ def main():
             arrays[method] = per_question(rankings[method], rel_sets)
             m = summarize(arrays[method])
             m["diff_vs_bm25"] = {}
+            m["mcnemar_vs_bm25"] = {}
             if "bm25" in arrays:
                 for metric in arrays[method]:
                     m["diff_vs_bm25"][metric] = paired_bootstrap(
                         arrays["bm25"][metric], arrays[method][metric], n_boot=args.n_boot)
+                if method != "bm25":
+                    base_hit = arrays["bm25"]["recall@5"] > 0
+                    other_hit = arrays[method]["recall@5"] > 0
+                    m["mcnemar_vs_bm25"] = {
+                        **mcnemar_exact(base_hit, other_hit),
+                        "rule": "вопрос найден, если Recall@5 > 0",
+                    }
+            def group(mask):
+                n = int(mask.sum())
+                if n == 0:
+                    return {"n": 0, "mean_overlap": None, "recall@5": None,
+                            "mrr@10": None, "ndcg@10": None}
+                return {
+                    "n": n,
+                    "mean_overlap": float(overlaps[mask].mean()),
+                    "recall@5": float(arrays[method]["recall@5"][mask].mean()),
+                    "mrr@10": float(arrays[method]["mrr@10"][mask].mean()),
+                    "ndcg@10": float(arrays[method]["ndcg@10"][mask].mean()),
+                }
+            m["by_overlap"] = {"low": group(low_mask), "high": group(high_mask)}
             method_metrics[method] = m
             print(f"  {method}: Recall@5={m['recall@5']:.3f} MRR@10={m['mrr@10']:.3f} nDCG@10={m['ndcg@10']:.3f}")
         result["chunkers"][ch_name] = {"n_chunks": len(chunks), "n_questions": len(questions),

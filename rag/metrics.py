@@ -1,5 +1,6 @@
-"""Метрики поиска и парный бутстреп для разницы с BM25."""
+"""Метрики поиска, парный бутстреп и точный тест Макнемара."""
 import numpy as np
+from scipy.stats import binomtest
 
 
 def recall_at(ranked_idx, relevant, k=5):
@@ -55,3 +56,18 @@ def paired_bootstrap(base, other, n_boot=2000, seed=42):
 
 def summarize(metric_arrays):
     return {k: float(v.mean()) for k, v in metric_arrays.items()}
+
+
+def mcnemar_exact(base_hits, other_hits):
+    """Точный двусторонний тест Макнемара для парных бинарных попаданий.
+
+    won: вопрос нашел другой метод и не нашел базовый (base=0, other=1);
+    lost: наоборот (base=1, other=0); ties: оба нашли или оба промахнулись.
+    """
+    base = np.asarray(base_hits, dtype=bool)
+    other = np.asarray(other_hits, dtype=bool)
+    won = int(np.sum(~base & other))
+    lost = int(np.sum(base & ~other))
+    n = won + lost
+    p = 1.0 if n == 0 else float(binomtest(won, n, 0.5).pvalue)
+    return {"won": won, "lost": lost, "ties": int(len(base) - n), "p_value": p}

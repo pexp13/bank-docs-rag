@@ -43,6 +43,31 @@ def make(data, show_diff=True):
                     else:
                         cells.append(f"{fmt(d['mean'], True)} [{fmt(d['ci_low'], True)}; {fmt(d['ci_high'], True)}]")
                 lines.append(f"| {NAMES.get(m, m)} | " + " | ".join(cells) + " |")
+        if any(vals.get("mcnemar_vs_bm25") for vals in ch["methods"].values()):
+            lines.append("")
+            lines.append("Точный тест Макнемара против BM25 (вопрос найден, если Recall@5 > 0):\n")
+            lines.append("| Метод | Выиграл | Проиграл | Ничья | p-value |")
+            lines.append("|---|---:|---:|---:|---:|")
+            for m, vals in ch["methods"].items():
+                mc = vals.get("mcnemar_vs_bm25")
+                if m == "bm25" or not mc:
+                    continue
+                p = f"{mc['p_value']:.4f}".replace(".", ",")
+                lines.append(f"| {NAMES.get(m, m)} | {mc['won']} | {mc['lost']} | {mc['ties']} | {p} |")
+        if any(vals.get("by_overlap") for vals in ch["methods"].values()):
+            lines.append("")
+            lines.append("Совпадение лемм вопроса с цитатой (низкое <= медианы, высокое > медианы):\n")
+            lines.append("| Метод | Низкое: n | Низкое: среднее | Низкое: Recall@5 | Высокое: n | Высокое: среднее | Высокое: Recall@5 |")
+            lines.append("|---|---:|---:|---:|---:|---:|---:|")
+            for m, vals in ch["methods"].items():
+                bo = vals.get("by_overlap")
+                if not bo:
+                    continue
+                lo, hi = bo["low"], bo["high"]
+                def num(x):
+                    return "нет" if x is None else fmt(x)
+                lines.append(f"| {NAMES.get(m, m)} | {lo['n']} | {num(lo['mean_overlap'])} | {num(lo['recall@5'])} | "
+                             f"{hi['n']} | {num(hi['mean_overlap'])} | {num(hi['recall@5'])} |")
         lines.append("")
     return "\n".join(lines)
 

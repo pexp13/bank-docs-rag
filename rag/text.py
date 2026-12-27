@@ -40,3 +40,12 @@ def is_subsequence(needle, haystack):
     """Все слова needle встречаются в haystack по порядку (терпит разрывы)."""
     it = iter(haystack)
     return all(w in it for w in needle)
+
+
+def quote_lemma_overlap(question, quote):
+    """Доля словоупотреблений вопроса, чья лемма есть в цитате."""
+    q_lemmas = lemmatize(question)
+    if not q_lemmas:
+        return 0.0
+    quote_lemmas = set(lemmatize(quote))
+    return sum(1 for l in q_lemmas if l in quote_lemmas) / len(q_lemmas)

@@ -8,11 +8,17 @@ QF = ROOT / "questions/questions.jsonl"
 OUT = ROOT / "reports/review.html"
 
 QUESTIONS = [json.loads(l) for l in QF.read_text(encoding="utf-8").splitlines() if l.strip()]
+# сначала новый тест, потом остальное (dev)
+QUESTIONS.sort(key=lambda q: (0 if q.get("split") == "test" else 1, int(q["id"][1:])))
 meta = {
     "answerable": sum(1 for q in QUESTIONS if q["kind"] == "answerable"),
     "unanswerable": sum(1 for q in QUESTIONS if q["kind"] == "unanswerable"),
     "dev": sum(1 for q in QUESTIONS if q.get("split") == "dev"),
     "test": sum(1 for q in QUESTIONS if q.get("split") == "test"),
+    "test_answerable": sum(1 for q in QUESTIONS if q.get("split") == "test" and q["kind"] == "answerable"),
+    "test_unanswerable": sum(1 for q in QUESTIONS if q.get("split") == "test" and q["kind"] == "unanswerable"),
+    "dev_answerable": sum(1 for q in QUESTIONS if q.get("split") == "dev" and q["kind"] == "answerable"),
+    "dev_unanswerable": sum(1 for q in QUESTIONS if q.get("split") == "dev" and q["kind"] == "unanswerable"),
 }
 
 TEMPLATE = r"""<!DOCTYPE html>
@@ -72,7 +78,9 @@ TEMPLATE = r"""<!DOCTYPE html>
     <span class="stats">Оценки и заметки хранятся в этом браузере (localStorage).</span>
   </div>
   <div class="tabs" id="tabs">
-    <button data-tab="all" class="active">Все (__N__)</button>
+    <button data-tab="test">Новый тест (__NT__)</button>
+    <button data-tab="dev">Остальное, dev (__ND__)</button>
+    <button data-tab="all" class="active">Все, новый тест сначала (__N__)</button>
     <button data-tab="answerable">С ответом (__NA__)</button>
     <button data-tab="unanswerable">Без ответа (__NU__)</button>
     <button data-tab="todo">Без оценки (<span id="todo-n"></span>)</button>
@@ -97,12 +105,14 @@ function cardHtml(q) {
   const s = statusOf(q.id);
   const ans = q.kind === "answerable"
     ? `<div class="row"><span class="label">Короткий ответ</span><div class="answer">${esc(q.answer)}</div></div>
-       <div class="row"><span class="label">Цитата из документа (страница ${esc(q.page)})</span><div class="quote">${esc(q.quote)}</div></div>
-       <div class="row src">Документ: ${esc(q.doc_title || q.doc_id)} <code>${esc(q.doc_id)}</code></div>`
+       <div class="row"><span class="label">Цитата из документа</span><div class="quote">${esc(q.quote)}</div></div>
+       <div class="row src">Документ: ${esc(q.doc_title || q.doc_id)} <code>${esc(q.doc_id)}</code></div>
+       <div class="row src">Страница: <b>${esc(q.page)}</b></div>`
     : `<div class="row noanswer">Ответа в корпусе нет</div>`;
   const cls = s === "верно" ? "done" : s === "исправить" ? "fix" : s === "выбросить" ? "drop" : "";
+  const part = q.split === "test" ? "новый тест" : "dev";
   return `<div class="card ${cls}" data-id="${esc(q.id)}" data-kind="${esc(q.kind)}">
-    <div class="top"><span>${esc(q.id)} · ${q.kind === "answerable" ? "с ответом" : "без ответа"} · ${esc(q.split || "")} · пункт: ${esc(q.unit_id || q.topic || "")}</span><span class="st">${s ? "оценка: " + esc(s) : "не оценено"}</span></div>
+    <div class="top"><span>${esc(q.id)} · ${part} · ${q.kind === "answerable" ? "с ответом" : "без ответа"} · пункт: ${esc(q.unit_id || q.topic || "")}</span><span class="st">${s ? "оценка: " + esc(s) : "не оценено"}</span></div>
     <div class="q">${esc(q.question)}</div>
     ${ans}
     <div class="actions">
@@ -119,6 +129,8 @@ function cardHtml(q) {
 function render() {
   const list = document.getElementById("list");
   const items = QUESTIONS.filter(q => {
+    if (tab === "test" && q.split !== "test") return false;
+    if (tab === "dev" && q.split !== "dev") return false;
     if (tab === "answerable" && q.kind !== "answerable") return false;
     if (tab === "unanswerable" && q.kind !== "unanswerable") return false;
     if (tab === "todo" && statusOf(q.id)) return false;
@@ -190,6 +202,8 @@ def main():
     data = json.dumps(QUESTIONS, ensure_ascii=False).replace("<", "\\u003c")
     page = (TEMPLATE.replace("__DATA__", data).replace("__META__", json.dumps(meta))
             .replace("__N__", str(len(QUESTIONS)))
+            .replace("__NT__", str(meta["test"]))
+            .replace("__ND__", str(meta["dev"]))
             .replace("__NA__", str(meta["answerable"]))
             .replace("__NU__", str(meta["unanswerable"])))
     OUT.parent.mkdir(exist_ok=True)
