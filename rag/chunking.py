@@ -144,6 +144,15 @@ def chunks_from_pdf_struct(doc_id, title, pages):
     raw = raw_pages.text
     matches = list(CLAUSE_RE.finditer(raw))
     if len(matches) >= 2:
+        # шапка и текст до первого пункта тоже нужны (даты, ставки, условия открытия)
+        if matches[0].start() > 0:
+            body = clean_pdf_text(raw[:matches[0].start()], title)
+            if len(body) >= 30:
+                ps, pe = raw_pages.page_range(0, matches[0].start())
+                for part in split_sentences(body, 1700):
+                    if len(part) >= 30:
+                        chunks.append({"doc_id": doc_id, "title": title, "item": "преамбула",
+                                       "page_start": ps, "page_end": pe, "text": part})
         for k, m in enumerate(matches):
             start = m.start()
             end = matches[k + 1].start() if k + 1 < len(matches) else len(raw)
